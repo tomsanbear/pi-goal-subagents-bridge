@@ -1,0 +1,43 @@
+name: Verify npm release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Approved release tag (for example v0.1.1)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require a stable release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: '[[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]'
+      # Keep the read-only verifier from this workflow revision, not an old tag
+      # whose publishing script might not understand --verify-only.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release-source
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Use the same npm as the staging workflow
+        run: npm install --global npm@11.21.0 --ignore-scripts
+      - name: Verify release metadata
+        working-directory: release-source
+        run: node ../scripts/verify-release.mjs "$RELEASE_TAG"
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+      - name: Verify approved registry archive (read-only)
+        working-directory: release-source
+        run: node ../scripts/publish-release.mjs --verify-only

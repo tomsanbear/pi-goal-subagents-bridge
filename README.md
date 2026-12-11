@@ -68,7 +68,7 @@ CI runs unit checks on Node 22/24 and compatibility tests against pinned upstrea
 
 ## Releasing
 
-Releases use `.github/workflows/release.yml` and npm trusted publishing (OIDC), without a stored npm token. Publishing a **stable GitHub release** triggers metadata validation, the existing Node 22/24 and upstream compatibility checks, archive inspection, and publication of that exact archive. The workflow checks registry integrity afterward, allowing up to five minutes for npm processing. Reruns accept an existing version only when its archive integrity matches.
+Releases use `.github/workflows/release.yml` and npm trusted publishing (OIDC), without a stored npm token. Publishing a **stable GitHub release** triggers metadata validation, the existing Node 22/24 and upstream compatibility checks, archive inspection, and **staging** of that exact archive with `npm stage publish`. A successful run means **awaiting npm approval**, not live. CI uses npm 11.21.0; staged publishing requires npm 11.15.0 or later.
 
 Prepare each release on a branch:
 
@@ -81,7 +81,21 @@ npm run check
 
 Commit `package.json`, `package-lock.json`, and `CHANGELOG.md`; merge after CI passes. Then create a GitHub release with the matching `vX.Y.Z` tag on that commit (or use `gh release create vX.Y.Z --target <commit-sha> --generate-notes`). The release commit must contain the release workflow. Drafts do not publish; prereleases are rejected. Do not reuse a published version or move release tags. For this initial automation change, use a new version rather than republishing `0.1.0` with different files.
 
-The GitHub `npm` environment allows only `v*` tags. It has no additional reviewer gate: publishing the GitHub release is the approval to publish on npm.
+The GitHub `npm` environment allows only `v*` tags. Publishing the GitHub release authorizes staging only. The independent npm approval is required before the package becomes public.
+
+### Approve and verify each release
+
+1. Wait for the **Release** workflow to pass. Its job summary records the expected package, version, dist-tag, SHA-1, and SHA-512 integrity.
+2. Sign in to npmjs.com and open **Staged Packages** in your account settings. Review the package version, publisher, `latest` dist-tag, and SHASUM against the CI summary; inspect/download the contents as needed. Click **Approve** and complete 2FA. Never approve an unfamiliar or mismatched archive.
+3. Run **Actions → Verify npm release → Run workflow**, entering the approved tag (for example `v0.1.1`). Alternatively:
+
+   ```sh
+   gh workflow run verify-release.yml --ref main -f tag=v0.1.1
+   ```
+
+The verification workflow has read-only permissions and no OIDC publishing access. It recreates the archive from the release tag using the same pinned npm and compares its SHA-512 integrity with the public registry, allowing roughly five minutes for visibility. A mismatch fails verification; it never stages or publishes anything.
+
+If a staging run fails after submitting, inspect npm's staged packages before rerunning: OIDC cannot list or approve staged packages, so CI cannot deduplicate pending submissions. If the exact archive is already public, rerunning skips staging. Do not move tags or approve duplicate/obsolete staged submissions.
 
 ### One-time npm configuration
 
@@ -91,11 +105,13 @@ In the package's npm **Settings → Trusted publishing**, add GitHub Actions:
 - Repository: `pi-goal-subagents-bridge`
 - Workflow filename: `release.yml`
 - Environment: `npm`
-- Enable **Allow npm publish** (direct publishing). Stage-only permission requires a separate human approval and is not sufficient for this workflow.
+- Leave **Allow npm publish** and **Allow npm dist-tag** unchecked. Only staging is needed. If an existing connection grants direct publishing, replace it with a stage-only connection.
 
 npm requires interactive account/2FA approval to manage this trust. A new trusted publisher must complete its first successful publish within **two days**, or it expires and must be recreated. See [npm's trusted publishing documentation](https://docs.npmjs.com/trusted-publishers).
 
-If a publish is accepted but verification times out, check the npm package page and registry before retrying. An integrity mismatch is a hard failure: investigate rather than replacing the existing version. `node scripts/publish-release.mjs --dry-run` inspects the archive locally without publishing; the same command without `--dry-run` **publishes** and is intended for CI.
+A public `0.0.0-stage` placeholder means the package exists but a staged version still needs approval; it is not the released plugin. See [npm's staged publishing documentation](https://docs.npmjs.com/staged-publishing).
+
+`node scripts/publish-release.mjs --dry-run` inspects the archive without registry access. `--verify-only` performs read-only registry verification. With no arguments, the script **stages** the archive and is intended for CI. An integrity mismatch is a hard failure: investigate rather than replacing the existing version.
 
 ## Background
 

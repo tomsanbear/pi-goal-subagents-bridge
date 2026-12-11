@@ -26,7 +26,7 @@ jobs:
   check:
     needs: validate
     uses: ./.github/workflows/check.yml
-  publish:
+  stage:
     needs: [validate, check]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -43,7 +43,7 @@ jobs:
           node-version: '24'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Install OIDC-capable npm
-        run: npm install --global npm@11.12.1 --ignore-scripts
-      - name: Inspect, publish, and verify archive
+      - name: Install staging-capable npm
+        run: npm install --global npm@11.21.0 --ignore-scripts
+      - name: Inspect and stage archive for npm approval
         run: node scripts/publish-release.mjs

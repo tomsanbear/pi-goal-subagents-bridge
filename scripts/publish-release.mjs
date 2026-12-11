@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 
-// Publish the inspected archive, never repack between verification and publication.
+import { releaseAction } from "./release-registry.mjs";
+
+// Stage the inspected archive; only a maintainer can approve publication in npm.
+const args = process.argv.slice(2);
+assert(
+  args.length <= 1 && args.every((arg) => ["--dry-run", "--verify-only"].includes(arg)),
+  "Expected no arguments, --dry-run, or --verify-only",
+);
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const [pack] = JSON.parse(
   execFileSync("npm", ["pack", "--json", "--ignore-scripts"], { encoding: "utf8" }),
@@ -54,36 +61,35 @@ async function published() {
   return true;
 }
 
-if (process.argv.includes("--dry-run")) {
-  console.log("Dry run: archive inspected; no registry mutation attempted.");
-} else if (await published()) {
-  console.log("Exact archive already published; no publication needed.");
-} else {
-  execFileSync(
-    "npm",
-    [
-      "publish",
-      pack.filename,
-      "--access",
-      "public",
-      "--tag",
-      "latest",
-      "--ignore-scripts",
-      "--provenance",
-    ],
-    { stdio: "inherit" },
+const result = await releaseAction({
+  mode: args.includes("--dry-run")
+    ? "dry-run"
+    : args.includes("--verify-only")
+      ? "verify"
+      : "stage",
+  published,
+  stage: () =>
+    execFileSync(
+      "npm",
+      [
+        "stage",
+        "publish",
+        pack.filename,
+        "--access",
+        "public",
+        "--tag",
+        "latest",
+        "--ignore-scripts",
+        "--provenance",
+      ],
+      { stdio: "inherit" },
+    ),
+  wait: () => setTimeout(10_000),
+});
+console.log(result);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `## ${pkg.name}@${pkg.version}\n\n${result}\n\n- Expected dist-tag: latest\n- SHA-1: \`${pack.shasum}\`\n- Integrity: \`${integrity}\`\n`,
   );
-  let found = false;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if (await published()) {
-      found = true;
-      break;
-    }
-    await setTimeout(10_000);
-  }
-  assert(
-    found,
-    "npm accepted publication but the version is not visible after 5 minutes. Check npm processing before retrying.",
-  );
-  console.log(`Verified live: ${pkg.name}@${pkg.version}`);
 }
