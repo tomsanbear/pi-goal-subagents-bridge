@@ -1,6 +1,6 @@
 {
   "name": "pi-goal-subagents-bridge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Event-driven background-work bridge between pi-subagents and pi-goal-x",
   "type": "module",
   "license": "MIT",
