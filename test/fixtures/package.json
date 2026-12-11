@@ -1,0 +1,9 @@
+{
+  "name": "bridge-upstream-fixtures",
+  "private": true,
+  "version": "0.0.0",
+  "dependencies": {
+    "pi-goal-x": "0.36.1",
+    "pi-subagents": "0.90.0"
+  }
+}

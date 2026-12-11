@@ -1,0 +1,55 @@
+{
+  "name": "pi-goal-subagents-bridge",
+  "version": "0.1.0",
+  "description": "Event-driven background-work bridge between pi-subagents and pi-goal-x",
+  "type": "module",
+  "license": "MIT",
+  "author": "Thomas Santerre",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tomsanbear/pi-goal-subagents-bridge.git"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi-goal-x",
+    "pi-subagents"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.0",
+    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@types/node": "^24.0.0",
+    "jiti": "^2.7.0",
+    "typescript": "~5.9.3"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:upstream": "node --experimental-strip-types --test test/upstream.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run typecheck && npm run lint && npm test"
+  }
+}

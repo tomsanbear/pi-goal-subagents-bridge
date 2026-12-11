@@ -1,0 +1,57 @@
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      # Cache verified npm downloads, not node_modules or build/test results.
+      # Both Node jobs can restore the same content-addressed dependency cache.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: npm-cache
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-${{ hashFiles('package-lock.json', 'test/fixtures/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Unit compatibility tests
+        run: npm test
+      - name: Types, lint and package contents
+        if: matrix.node == 24
+        run: |
+          npm run typecheck
+          npm run lint
+          npm pack --dry-run
+      - name: Install locked upstream fixtures
+        if: matrix.node == 24
+        run: npm ci --prefix test/fixtures --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - name: Actual upstream contracts (no model calls)
+        if: matrix.node == 24
+        run: npm run test:upstream
+        env:
+          GOAL_X_ROOT: ${{ github.workspace }}/test/fixtures/node_modules/pi-goal-x
+          SUBAGENTS_ROOT: ${{ github.workspace }}/test/fixtures/node_modules/pi-subagents
+      # Save once from main; PRs restore but never create branch-local copies.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: matrix.node == 24 && github.ref == 'refs/heads/main' && steps.npm-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
