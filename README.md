@@ -11,8 +11,10 @@ pi-subagents lifecycle events → current-session status → pi-goal:busy
 Install [pi-goal-x](https://github.com/tmonk/pi-goal-x) and [pi-subagents](https://github.com/nicobailon/pi-subagents) separately, then:
 
 ```sh
-pi install git:github.com/tomsanbear/pi-goal-subagents-bridge
+pi install npm:pi-goal-subagents-bridge
 ```
+
+Alternatively, install from GitHub with `pi install git:github.com/tomsanbear/pi-goal-subagents-bridge`.
 
 Run `/reload` or start a new Pi session. Use `/goal-subagents-bridge` to refresh the connection and see its active-work count without a model call. Installing the package does not resume a paused goal; use `/goal-resume` when ready.
 
@@ -63,6 +65,37 @@ npm run test:upstream
 These tests load the **real goal-x scheduler and subagents RPC implementation**, with test-owned state and a captured dispatch sink. The negative control reproduces the repeated continuations and four-idle-turn pause without the bridge. With the bridge, tests verify holding, partial completion, one release, native-completion ordering and preservation of a paused goal. They launch no agents and make no provider requests. This is contract testing, not a claim of a live end-to-end model run.
 
 CI runs unit checks on Node 22/24 and compatibility tests against pinned upstream versions. Runtime code uses only public event contracts; integration tests load upstream implementation modules to catch protocol drift.
+
+## Releasing
+
+Releases use `.github/workflows/release.yml` and npm trusted publishing (OIDC), without a stored npm token. Publishing a **stable GitHub release** triggers metadata validation, the existing Node 22/24 and upstream compatibility checks, archive inspection, and publication of that exact archive. The workflow checks registry integrity afterward, allowing up to five minutes for npm processing. Reruns accept an existing version only when its archive integrity matches.
+
+Prepare each release on a branch:
+
+```sh
+npm version patch --no-git-tag-version
+# Add the matching version heading and release notes to CHANGELOG.md.
+npm run release:verify -- v0.1.1 # substitute the new version
+npm run check
+```
+
+Commit `package.json`, `package-lock.json`, and `CHANGELOG.md`; merge after CI passes. Then create a GitHub release with the matching `vX.Y.Z` tag on that commit (or use `gh release create vX.Y.Z --target <commit-sha> --generate-notes`). The release commit must contain the release workflow. Drafts do not publish; prereleases are rejected. Do not reuse a published version or move release tags. For this initial automation change, use a new version rather than republishing `0.1.0` with different files.
+
+The GitHub `npm` environment allows only `v*` tags. It has no additional reviewer gate: publishing the GitHub release is the approval to publish on npm.
+
+### One-time npm configuration
+
+In the package's npm **Settings → Trusted publishing**, add GitHub Actions:
+
+- Organization/user: `tomsanbear`
+- Repository: `pi-goal-subagents-bridge`
+- Workflow filename: `release.yml`
+- Environment: `npm`
+- Enable **Allow npm publish** (direct publishing). Stage-only permission requires a separate human approval and is not sufficient for this workflow.
+
+npm requires interactive account/2FA approval to manage this trust. A new trusted publisher must complete its first successful publish within **two days**, or it expires and must be recreated. See [npm's trusted publishing documentation](https://docs.npmjs.com/trusted-publishers).
+
+If a publish is accepted but verification times out, check the npm package page and registry before retrying. An integrity mismatch is a hard failure: investigate rather than replacing the existing version. `node scripts/publish-release.mjs --dry-run` inspects the archive locally without publishing; the same command without `--dry-run` **publishes** and is intended for CI.
 
 ## Background
 

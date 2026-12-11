@@ -7,7 +7,7 @@
   "author": "Thomas Santerre",
   "repository": {
     "type": "git",
-    "url": "https://github.com/tomsanbear/pi-goal-subagents-bridge.git"
+    "url": "git+https://github.com/tomsanbear/pi-goal-subagents-bridge.git"
   },
   "keywords": [
     "pi-package",
@@ -45,7 +45,8 @@
     "typescript": "~5.9.3"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test": "node --experimental-strip-types --test test/*.test.ts test/*.test.mjs",
+    "release:verify": "node scripts/verify-release.mjs",
     "test:upstream": "node --experimental-strip-types --test test/upstream.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
